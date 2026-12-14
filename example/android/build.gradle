@@ -1,7 +1,7 @@
 buildscript {
     ext {
         buildToolsVersion = "36.0.0"
-        minSdkVersion = 24
+        minSdkVersion = 26
         compileSdkVersion = 36
         targetSdkVersion = 36
         ndkVersion = "27.1.12297006"
@@ -19,3 +19,15 @@ buildscript {
 }
 
 apply plugin: "com.facebook.react.rootproject"
+
+// Windows has a 260 character path limit. The CMake files of native libraries
+// (react-native-vision-camera, react-native-worklets-core) are generated inside
+// node_modules/<lib>/android/.cxx, which is too long when the project lives in a
+// deep folder and fails with: "ninja: error: manifest 'build.ninja' still dirty".
+// Keep those CMake build files in a short folder instead.
+subprojects { sub ->
+    sub.plugins.withId("com.android.library") {
+        sub.android.externalNativeBuild.cmake.buildStagingDirectory =
+            new File(rootProject.projectDir, "build/cxx/" + Integer.toHexString(sub.name.hashCode()))
+    }
+}
