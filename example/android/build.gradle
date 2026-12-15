@@ -21,7 +21,7 @@ buildscript {
 apply plugin: "com.facebook.react.rootproject"
 
 // Windows has a 260 character path limit. The CMake files of native libraries
-// (react-native-vision-camera, react-native-worklets-core) are generated inside
+// (react-native-vision-camera, react-native-nitro-modules, ...) are generated inside
 // node_modules/<lib>/android/.cxx, which is too long when the project lives in a
 // deep folder and fails with: "ninja: error: manifest 'build.ninja' still dirty".
 // Keep those CMake build files in a short folder instead.

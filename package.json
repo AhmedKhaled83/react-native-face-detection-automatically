@@ -1,6 +1,6 @@
 {
   "name": "react-native-face-detection-automatically",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "A smart face capture library that uses the camera to guide users through face poses (turn left, turn right, and smile), with English and Arabic text and voice. It validates each pose in real-time, ensures correct alignment, and captures three verified face images. The result is returned as a list of images only when all required face positions are successfully completed.",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",
@@ -92,11 +92,12 @@
     "react": "19.2.3",
     "react-native": "0.85.0",
     "react-native-builder-bob": "^0.41.0",
+    "react-native-nitro-image": "^0.15.2",
+    "react-native-nitro-modules": "^0.37.2",
     "react-native-sound-player": "^0.14.5",
-    "react-native-vision-camera": "4.7.3",
-    "react-native-vision-camera-face-detector": "1.10.2",
+    "react-native-vision-camera": "5.2.5",
+    "react-native-vision-camera-face-detector": "2.1.0",
     "react-native-web": "~0.21.1",
-    "react-native-worklets-core": "^1.6.3",
     "release-it": "^19.2.4",
     "turbo": "^2.8.21",
     "typescript": "^6.0.2"
@@ -105,10 +106,11 @@
     "@bam.tech/react-native-image-resizer": ">=3.0.0",
     "react": "*",
     "react-native": "*",
+    "react-native-nitro-image": ">=0.15.0",
+    "react-native-nitro-modules": ">=0.37.2",
     "react-native-sound-player": ">=0.14.0",
-    "react-native-vision-camera": ">=4.6.0 <5.0.0",
-    "react-native-vision-camera-face-detector": ">=1.8.0 <2.0.0",
-    "react-native-worklets-core": ">=1.5.0"
+    "react-native-vision-camera": ">=5.0.10 <6.0.0",
+    "react-native-vision-camera-face-detector": ">=2.1.0 <3.0.0"
   },
   "peerDependenciesMeta": {
     "@bam.tech/react-native-image-resizer": {

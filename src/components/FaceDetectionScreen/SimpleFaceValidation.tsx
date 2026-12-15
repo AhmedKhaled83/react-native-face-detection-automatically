@@ -12,17 +12,15 @@ import {
 } from 'react-native';
 import {
   Camera,
-  runAtTargetFps,
   useCameraDevice,
   useCameraPermission,
-  useFrameProcessor,
+  usePhotoOutput,
 } from 'react-native-vision-camera';
 import {
-  useFaceDetector,
+  createFaceDetectorOutput,
   type Face,
-  type FrameFaceDetectionOptions,
+  type FaceDetectorOptions,
 } from 'react-native-vision-camera-face-detector';
-import { Worklets } from 'react-native-worklets-core';
 
 import ar from '../../locales/ar';
 import en from '../../locales/en';
@@ -124,13 +122,14 @@ const CAPTURE_DELAY = 800;
  * clip, so English (~1.8s) and Arabic (~3.1s) clips respond equally fast.
  */
 const INSTRUCTION_GRACE = 500;
-const DETECTION_FPS = 10;
+/** Minimum time (ms) between two face results handled on the JS side. */
+const DETECTION_INTERVAL = 100;
 
-const FACE_DETECTION_OPTIONS: FrameFaceDetectionOptions = {
+const FACE_DETECTION_OPTIONS: FaceDetectorOptions = {
   performanceMode: 'fast',
-  landmarkMode: 'none',
-  contourMode: 'none',
-  classificationMode: 'all',
+  runLandmarks: false,
+  runContours: false,
+  runClassifications: true,
   trackingEnabled: false,
   cameraFacing: 'front',
 };
@@ -167,7 +166,7 @@ const isPoseMatched = (face: Face, pose: FacePose): boolean => {
   const yaw = face.yawAngle * -1;
   switch (pose) {
     case 'Smile':
-      return face.smilingProbability > SMILE_THRESHOLD;
+      return (face.smilingProbability ?? 0) > SMILE_THRESHOLD;
     case 'Turned Right':
       return yaw > YAW_THRESHOLD;
     case 'Turned Left':
@@ -249,8 +248,7 @@ export function SimpleFaceValidation({
 
   const device = useCameraDevice('front');
   const { hasPermission, requestPermission } = useCameraPermission();
-  const { detectFaces } = useFaceDetector(FACE_DETECTION_OPTIONS);
-  const cameraRef = useRef<Camera>(null);
+  const photoOutput = usePhotoOutput({ qualityPrioritization: 'speed' });
 
   const [flow, setFlow] = useState<FacePose[]>(() => buildFlow(poses));
   const [step, setStep] = useState(0);
@@ -258,7 +256,7 @@ export function SimpleFaceValidation({
   const [attempt, setAttempt] = useState(0);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Refs are read from the frame processor callback (runs outside React render).
+  // Refs are read from the face detector callback (runs outside React render).
   const flowRef = useRef(flow);
   const stepRef = useRef(0);
   const statusRef = useRef<Status>('scanning');
@@ -266,11 +264,17 @@ export function SimpleFaceValidation({
   const speakingRef = useRef(false);
   const imagesRef = useRef<CapturedFace[]>([]);
   const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastDetectionRef = useRef(0);
   const latestPropsRef = useRef({ onComplete, enableSound });
+  const photoOutputRef = useRef(photoOutput);
 
   useEffect(() => {
     latestPropsRef.current = { onComplete, enableSound };
   }, [onComplete, enableSound]);
+
+  useEffect(() => {
+    photoOutputRef.current = photoOutput;
+  }, [photoOutput]);
 
   // Ask for camera permission on mount.
   useEffect(() => {
@@ -330,92 +334,98 @@ export function SimpleFaceValidation({
     };
   }, [hasPermission, enableSound, status, step, attempt, flow, language]);
 
-  // JS-side face handler, called from the frame processor.
-  const handleFacesJS = useMemo(
+  // Native face detector output. It runs ML Kit on its own native thread and
+  // calls `onFacesDetected` on the JS thread, so no worklets are needed.
+  // Created once: the handler reads everything it needs from refs.
+  const faceDetectorOutput = useMemo(
     () =>
-      Worklets.createRunOnJS(async (faces: Face[]) => {
-        if (
-          statusRef.current !== 'scanning' ||
-          busyRef.current ||
-          speakingRef.current
-        ) {
-          return;
-        }
-
-        const face = faces?.[0];
-        const currentStep = stepRef.current;
-        const pose = flowRef.current[currentStep];
-        if (!face || !pose || !isPoseMatched(face, pose)) return;
-
-        const isStillOnStep = () =>
-          statusRef.current === 'captured' && stepRef.current === currentStep;
-
-        // Show feedback right away; the photo is taken while it is visible.
-        busyRef.current = true;
-        statusRef.current = 'captured';
-        setStatus('captured');
-        if (latestPropsRef.current.enableSound) {
-          playAsset(SUCCESS_SOUND);
-        }
-
-        const backToScanning = () => {
-          if (!isStillOnStep()) return;
-          statusRef.current = 'scanning';
-          setStatus('scanning');
-        };
-
-        try {
-          const photo = await cameraRef.current?.takePhoto({
-            enableShutterSound: false,
-          });
-          if (!photo?.path) {
-            backToScanning();
+      createFaceDetectorOutput({
+        ...FACE_DETECTION_OPTIONS,
+        onFacesDetected: async (faces: Face[]) => {
+          if (
+            statusRef.current !== 'scanning' ||
+            busyRef.current ||
+            speakingRef.current
+          ) {
             return;
           }
-          if (!isStillOnStep()) return;
 
-          const uri = await compressImage(photo.path);
-          if (!isStillOnStep()) return;
+          const now = Date.now();
+          if (now - lastDetectionRef.current < DETECTION_INTERVAL) return;
+          lastDetectionRef.current = now;
 
-          imagesRef.current = [...imagesRef.current, { pose, uri }];
+          const face = faces?.[0];
+          const currentStep = stepRef.current;
+          const pose = flowRef.current[currentStep];
+          if (!face || !pose || !isPoseMatched(face, pose)) return;
 
-          advanceTimerRef.current = setTimeout(() => {
-            if (statusRef.current !== 'captured') return;
-            const next = currentStep + 1;
-            if (next >= flowRef.current.length) {
-              statusRef.current = 'done';
-              setStatus('done');
-              latestPropsRef.current.onComplete?.({
-                success: true,
-                images: imagesRef.current,
-              });
-            } else {
-              stepRef.current = next;
-              statusRef.current = 'scanning';
-              setStep(next);
-              setStatus('scanning');
+          const isStillOnStep = () =>
+            statusRef.current === 'captured' && stepRef.current === currentStep;
+
+          // Show feedback right away; the photo is taken while it is visible.
+          busyRef.current = true;
+          statusRef.current = 'captured';
+          setStatus('captured');
+          if (latestPropsRef.current.enableSound) {
+            playAsset(SUCCESS_SOUND);
+          }
+
+          const backToScanning = () => {
+            if (!isStillOnStep()) return;
+            statusRef.current = 'scanning';
+            setStatus('scanning');
+          };
+
+          try {
+            const photo = await photoOutputRef.current.capturePhotoToFile(
+              { enableShutterSound: false },
+              {}
+            );
+            if (!photo?.filePath) {
+              backToScanning();
+              return;
             }
-          }, CAPTURE_DELAY);
-        } catch (e) {
-          console.warn('[FaceDetection] Capture error:', e);
-          backToScanning();
-        } finally {
-          busyRef.current = false;
-        }
+            if (!isStillOnStep()) return;
+
+            const uri = await compressImage(photo.filePath);
+            if (!isStillOnStep()) return;
+
+            imagesRef.current = [...imagesRef.current, { pose, uri }];
+
+            advanceTimerRef.current = setTimeout(() => {
+              if (statusRef.current !== 'captured') return;
+              const next = currentStep + 1;
+              if (next >= flowRef.current.length) {
+                statusRef.current = 'done';
+                setStatus('done');
+                latestPropsRef.current.onComplete?.({
+                  success: true,
+                  images: imagesRef.current,
+                });
+              } else {
+                stepRef.current = next;
+                statusRef.current = 'scanning';
+                setStep(next);
+                setStatus('scanning');
+              }
+            }, CAPTURE_DELAY);
+          } catch (e) {
+            console.warn('[FaceDetection] Capture error:', e);
+            backToScanning();
+          } finally {
+            busyRef.current = false;
+          }
+        },
+        onError: (error: Error) => {
+          console.warn('[FaceDetection] Detection error:', error);
+        },
       }),
     []
   );
 
-  const frameProcessor = useFrameProcessor(
-    (frame) => {
-      'worklet';
-      runAtTargetFps(DETECTION_FPS, () => {
-        'worklet';
-        const faces = detectFaces(frame);
-        handleFacesJS(faces);
-      });
-    },
-    [detectFaces, handleFacesJS]
+  const cameraOutputs = useMemo(
+    () => [faceDetectorOutput, photoOutput],
+    [faceDetectorOutput, photoOutput]
   );
 
   const handleRetry = () => {
@@ -516,13 +526,10 @@ export function SimpleFaceValidation({
   return (
     <View style={[styles.container, style]}>
       <Camera
-        ref={cameraRef}
         style={StyleSheet.absoluteFill}
         device={device}
         isActive={true}
-        photo={true}
-        photoQualityBalance="speed"
-        frameProcessor={frameProcessor}
+        outputs={cameraOutputs}
       />
 
       <View style={styles.overlay} pointerEvents="box-none">

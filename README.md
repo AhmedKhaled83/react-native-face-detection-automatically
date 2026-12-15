@@ -21,10 +21,12 @@ yarn add react-native-face-detection-automatically
 Install the required peer dependencies:
 
 ```sh
-npm install react-native-vision-camera@^4 react-native-vision-camera-face-detector@^1 react-native-worklets-core
+npm install react-native-vision-camera@^5 react-native-vision-camera-face-detector@^2 react-native-nitro-modules react-native-nitro-image
 # or
-yarn add react-native-vision-camera@^4 react-native-vision-camera-face-detector@^1 react-native-worklets-core
+yarn add react-native-vision-camera@^5 react-native-vision-camera-face-detector@^2 react-native-nitro-modules react-native-nitro-image
 ```
+
+These versions work on the latest React Native (0.89 and newer) on both Android and iOS, with no patches.
 
 Optional peer dependencies:
 
@@ -44,23 +46,33 @@ On iOS, run `cd ios && pod install`.
 
 ### Babel
 
-The worklets Babel plugin (`react-native-worklets-core/plugin`) loads these Babel packages but does not install them, so add them to your app:
-
-```sh
-npm install -D @babel/preset-typescript @babel/plugin-proposal-optional-chaining @babel/plugin-proposal-nullish-coalescing-operator
-# or
-yarn add -D @babel/preset-typescript @babel/plugin-proposal-optional-chaining @babel/plugin-proposal-nullish-coalescing-operator
-```
-
-If one is missing, Metro fails with an error such as `Cannot find module '@babel/preset-typescript'`.
-
-Add the worklets plugin to your `babel.config.js`, then restart Metro with `--reset-cache`:
+No Babel plugin is needed. Face detection runs natively and sends results straight to JavaScript, so the library does not use worklets. The default `babel.config.js` of a React Native app works as it is:
 
 ```js
 module.exports = {
   presets: ['module:@react-native/babel-preset'],
-  plugins: ['react-native-worklets-core/plugin'],
 };
+```
+
+### iOS deployment target
+
+`react-native-vision-camera-face-detector` needs iOS **15.5** or higher (Google ML Kit requirement). New React Native apps default to 15.1, which makes `pod install` fail with:
+
+```
+CocoaPods could not find compatible versions for pod "VisionCameraFaceDetector"
+... they required a higher minimum deployment target.
+```
+
+In `ios/Podfile`, replace `platform :ios, min_ios_version_supported` with:
+
+```ruby
+platform :ios, '15.5'
+```
+
+Then, in Xcode, set **iOS Deployment Target** to 15.5 for your app target (or change every `IPHONEOS_DEPLOYMENT_TARGET = 15.1;` to `15.5;` in `ios/<YourApp>.xcodeproj/project.pbxproj`), and run:
+
+```sh
+cd ios && pod install --repo-update
 ```
 
 ### Android minSdkVersion
