@@ -14,12 +14,16 @@ A smart face capture component for React Native. It uses the front camera to gui
 
 ```sh
 npm install react-native-face-detection-automatically
+# or
+yarn add react-native-face-detection-automatically
 ```
 
 Install the required peer dependencies:
 
 ```sh
 npm install react-native-vision-camera@^4 react-native-vision-camera-face-detector@^1 react-native-worklets-core
+# or
+yarn add react-native-vision-camera@^4 react-native-vision-camera-face-detector@^1 react-native-worklets-core
 ```
 
 Optional peer dependencies:
@@ -27,19 +31,28 @@ Optional peer dependencies:
 ```sh
 # voice instructions
 npm install react-native-sound-player
+# or
+yarn add react-native-sound-player
+
 # compress captured images (max 800px, JPEG 90%)
 npm install @bam.tech/react-native-image-resizer
+# or
+yarn add @bam.tech/react-native-image-resizer
 ```
 
 On iOS, run `cd ios && pod install`.
 
 ### Babel
 
-The worklets Babel plugin needs two extra Babel plugins:
+The worklets Babel plugin (`react-native-worklets-core/plugin`) loads these Babel packages but does not install them, so add them to your app:
 
 ```sh
-npm install -D @babel/plugin-proposal-optional-chaining @babel/plugin-proposal-nullish-coalescing-operator
+npm install -D @babel/preset-typescript @babel/plugin-proposal-optional-chaining @babel/plugin-proposal-nullish-coalescing-operator
+# or
+yarn add -D @babel/preset-typescript @babel/plugin-proposal-optional-chaining @babel/plugin-proposal-nullish-coalescing-operator
 ```
+
+If one is missing, Metro fails with an error such as `Cannot find module '@babel/preset-typescript'`.
 
 Add the worklets plugin to your `babel.config.js`, then restart Metro with `--reset-cache`:
 

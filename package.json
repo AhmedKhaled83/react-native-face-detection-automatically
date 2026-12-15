@@ -1,7 +1,7 @@
 {
   "name": "react-native-face-detection-automatically",
-  "version": "0.1.0",
-  "description": "A smart face capture library that uses the camera to guide users through face positioning (right, left, and front). It validates each pose in real-time, ensures correct alignment, and captures three verified face images. The result is returned as a list of images only when all required face positions are successfully completed.",
+  "version": "1.0.1",
+  "description": "A smart face capture library that uses the camera to guide users through face poses (turn left, turn right, and smile), with English and Arabic text and voice. It validates each pose in real-time, ensures correct alignment, and captures three verified face images. The result is returned as a list of images only when all required face positions are successfully completed.",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",
   "exports": {
